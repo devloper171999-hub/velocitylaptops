@@ -1,0 +1,261 @@
+<?php
+/**
+ * Functions and definitions
+ *
+ * @link https://developer.wordpress.org/themes/basics/theme-functions/
+ *
+ * @package WordPress
+ * @subpackage VelocityLaptops
+ * @since 1.0.0
+ */
+
+/**
+ * Enqueue and manage styles and scripts for the Velocity child theme.
+ *
+ * - Dequeues and deregisters the parent theme's stylesheet to prevent duplicate or conflicting styles.
+ * - Enqueues a Google Font (Open Sans) for consistent typography.
+ * - Enqueues the child theme's custom stylesheet for design overrides and additions.
+ * - Enqueues a custom JavaScript file and localizes it with AJAX parameters.
+ *
+ * @hook wp_enqueue_scripts
+ *
+ * @return void
+ */
+function velocity_child_enqueue_styles() {
+
+    // Dequeue the parent style if loaded by parent theme
+    wp_dequeue_style('twenty-twenty-one-style'); // parent theme handle
+    wp_deregister_style('twenty-twenty-one-style');
+
+    
+    wp_enqueue_style( 'google-font', 'https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&display=swap', array(), wp_get_theme()->get( 'Version' ), 'all' );
+
+    wp_enqueue_style( 'custom-style', get_stylesheet_directory_uri() .'/assets/css/custom-style.css', array(), wp_get_theme()->get( 'Version' ), 'all' );
+
+
+    wp_enqueue_script(
+        'custom-script',
+        get_stylesheet_directory_uri() . '/assets/js/custom.js',
+        array('jquery'),
+        wp_get_theme()->get('Version'),
+        true
+    );
+
+    wp_localize_script('custom-script', 'velocitylaptops_ajax', array(
+        'ajaxurl' => admin_url('admin-ajax.php'),
+        'nonce'   => wp_create_nonce('velocitylaptops_ajax_nonce'),
+    ));
+
+}
+add_action('wp_enqueue_scripts', 'velocity_child_enqueue_styles', 20);
+
+/**
+ * Register custom post types related to the clinic (e.g., doctors, services, appointments).
+ */
+require_once get_stylesheet_directory() . '/inc/velocitylaptops-wp-ajax.php';
+
+/**
+ * Register custom footer widget areas for the Velocity Laptops theme.
+ *
+ * This function defines four widgetized areas (sidebars) for the theme footer:
+ * 1. Footer Description
+ * 2. Useful Links
+ * 3. Contact Details
+ * 4. Copyright Content
+ *
+ * Each sidebar is wrapped with a <div> tag for consistent structure and styling.
+ *
+ * @hook widgets_init
+ *
+ * @return void
+ */
+function velocity_register_sidebars() {
+    // Sidebar 1
+    register_sidebar( array(
+        'name'          => __( 'Footer Description', 'velocitylaptops' ),
+        'id'            => 'footer-velocitylaptops-1',
+        'before_widget' => '<div id="%1$s" class="widget %2$s">',
+        'after_widget'  => '</div>',
+    ) );
+
+    // Sidebar 2
+    register_sidebar( array(
+        'name'          => __( 'Useful Links', 'velocitylaptops' ),
+        'id'            => 'footer-velocitylaptops-2',
+        'before_widget' => '<div id="%1$s" class="widget %2$s">',
+        'after_widget'  => '</div>',
+    ) );
+
+    // Sidebar 3
+    register_sidebar( array(
+        'name'          => __( 'Contact Details', 'velocitylaptops' ),
+        'id'            => 'footer-velocitylaptops-3',
+        'before_widget' => '<div id="%1$s" class="widget %2$s">',
+        'after_widget'  => '</div>',
+    ) );
+
+    // Sidebar 4
+    register_sidebar( array(
+        'name'          => __( 'Copyright content', 'velocitylaptops' ),
+        'id'            => 'footer-velocitylaptops-4',
+        'before_widget' => '<div id="%1$s" class="widget %2$s">',
+        'after_widget'  => '</div>',
+    ) );
+}
+add_action( 'widgets_init', 'velocity_register_sidebars' );
+
+/**
+ * Register custom Elementor widgets for the Velocity Laptops theme.
+ *
+ * This function loads and registers custom Elementor widget classes,
+ * enabling additional dynamic and reusable content blocks within
+ * the Elementor page builder interface.
+ *
+ * Included widgets:
+ * - Cfdl_Slider_Block: Custom image or content slider.
+ * - Dynamic_Product_List_Widget: Displays WooCommerce products dynamically.
+ * - Card_List: Custom list/card layout widget.
+ *
+ * @param \Elementor\Widgets_Manager $widgets_manager Elementor widgets manager instance.
+ *
+ * @hook elementor/widgets/register
+ *
+ * @return void
+ */
+function cfdl_custom_register_elementor_block( $widgets_manager ) {
+
+    // Include the widget file
+    require_once( __DIR__ . '/elementor-widgets/cfdl-slider-block.php' );
+    require_once( __DIR__ . '/elementor-widgets/product-widget.php' );
+    require_once( __DIR__ . '/elementor-widgets/card-list-block.php' );
+
+    // Register the widget
+    $widgets_manager->register( new \Cfdl_Slider_Block() );
+    $widgets_manager->register( new \Dynamic_Product_List_Widget() );
+    $widgets_manager->register( new \Card_List() );
+}
+add_action( 'elementor/widgets/register', 'cfdl_custom_register_elementor_block' );
+
+/**
+ * Remove inline width and height styles from images.
+ *
+ * This filter removes the 'style' attribute from images generated by WordPress
+ * (e.g., `wp_get_attachment_image()`) to allow better control via CSS.
+ *
+ * @param array  $attr       Attributes for the image markup.
+ * @param WP_Post $attachment The attachment object.
+ * @param string|array $size  Requested image size.
+ * @return array Modified image attributes without the 'style' attribute.
+ */
+add_filter( 'wp_get_attachment_image_attributes', 'remove_inline_image_styles', 9999, 3 );
+function remove_inline_image_styles( $attr, $attachment, $size ) {
+    if ( isset( $attr['style'] ) ) {
+        unset( $attr['style'] ); // remove the style attribute
+    }
+    return $attr;
+}
+
+/**
+ * Update the cart count dynamically via AJAX.
+ *
+ * This filter ensures that the cart count (displayed in the '.product-count' span)
+ * is refreshed immediately when a product is added to the cart, without a full page reload.
+ *
+ * @param array $fragments Existing WooCommerce fragments to update via AJAX.
+ * @return array Modified fragments including the updated cart count.
+ */
+add_filter('woocommerce_add_to_cart_fragments', function($fragments) {
+    ob_start();
+    $count = WC()->cart ? WC()->cart->get_cart_contents_count() : 0;
+    ?>
+    <span class="product-count"<?php echo $count ? '' : ' style="display:none;"'; ?>>
+        <?php echo esc_html($count); ?>
+    </span>
+    <?php
+    $fragments['span.product-count'] = ob_get_clean();
+    return $fragments;
+});
+
+/**
+ * Display full-size product images in the WooCommerce shop loop.
+ *
+ * This code replaces the default product thumbnail (shop_catalog size)
+ * with the full-size product image on archive (shop) pages.
+ *
+ * @since 1.0.0
+ * @package YourThemeName
+ */
+
+// Remove the default WooCommerce thumbnail output.
+remove_action( 'woocommerce_before_shop_loop_item_title', 'woocommerce_template_loop_product_thumbnail', 10 );
+
+// Add a custom function to display the full-size image.
+add_action( 'woocommerce_before_shop_loop_item_title', 'custom_full_size_product_image', 10 );
+
+/**
+ * Outputs the full-size product image in the shop loop.
+ *
+ * @return void
+ */
+function custom_full_size_product_image() {
+    global $product;
+    $image_id = $product->get_image_id();
+    if ( $image_id ) {
+        echo wp_get_attachment_image( $image_id, 'full' ); // Change 'full' to your preferred size
+    }
+}
+
+/**
+ * Display trimmed product titles in the WooCommerce shop loop.
+ *
+ * This replaces the default product title with a version trimmed to a specific word count.
+ *
+ * @since 1.0.0
+ * @package YourThemeName
+ */
+
+// Remove the default title output.
+remove_action( 'woocommerce_shop_loop_item_title', 'woocommerce_template_loop_product_title', 10 );
+
+// Add custom trimmed title.
+add_action( 'woocommerce_shop_loop_item_title', 'custom_trimmed_product_title', 10 );
+
+/**
+ * Outputs the product title trimmed to a set number of words.
+ *
+ * @return void
+ */
+function custom_trimmed_product_title() {
+    global $product;
+
+    $title = get_the_title( $product->get_id() );
+
+    // Trim the title to 5 words. Adjust as needed.
+    $trimmed_title = wp_trim_words( $title, 18, '...' );
+
+    echo '<h2 class="woocommerce-loop-product__title">' . esc_html( $trimmed_title ) . '</h2>';
+}
+
+/**
+ * Enable navigation arrows in the WooCommerce single product image carousel.
+ *
+ * This function modifies the default WooCommerce Flexslider options
+ * to display previous/next navigation arrows on the single product
+ * gallery slider.
+ *
+ * @param array $options The existing Flexslider configuration options.
+ *
+ * @hook woocommerce_single_product_carousel_options
+ *
+ * @return array Modified Flexslider options with direction navigation enabled.
+ */
+
+add_filter( 'woocommerce_single_product_carousel_options', 'ud_update_woo_flexslider_options' );
+
+function ud_update_woo_flexslider_options( $options ) {
+    $options['directionNav'] = true;
+    $options['slideshow'] = false;
+    $options['prevText'] = '<svg width="24px" height="24px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"> <path fill-rule="evenodd" clip-rule="evenodd" d="M11.7071 4.29289C12.0976 4.68342 12.0976 5.31658 11.7071 5.70711L6.41421 11H20C20.5523 11 21 11.4477 21 12C21 12.5523 20.5523 13 20 13H6.41421L11.7071 18.2929C12.0976 18.6834 12.0976 19.3166 11.7071 19.7071C11.3166 20.0976 10.6834 20.0976 10.2929 19.7071L3.29289 12.7071C3.10536 12.5196 3 12.2652 3 12C3 11.7348 3.10536 11.4804 3.29289 11.2929L10.2929 4.29289C10.6834 3.90237 11.3166 3.90237 11.7071 4.29289Z" fill="#000000"/></svg>';
+    $options['nextText'] = '<svg width="24px" height="24px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"> <path fill-rule="evenodd" clip-rule="evenodd" d="M12.2929 4.29289C12.6834 3.90237 13.3166 3.90237 13.7071 4.29289L20.7071 11.2929C21.0976 11.6834 21.0976 12.3166 20.7071 12.7071L13.7071 19.7071C13.3166 20.0976 12.6834 20.0976 12.2929 19.7071C11.9024 19.3166 11.9024 18.6834 12.2929 18.2929L17.5858 13H4C3.44772 13 3 12.5523 3 12C3 11.4477 3.44772 11 4 11H17.5858L12.2929 5.70711C11.9024 5.31658 11.9024 4.68342 12.2929 4.29289Z" fill="#000000"/></svg>';
+    return $options;
+}
